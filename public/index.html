@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="ml">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>YouTube Auto Poster</title>
+    <style>
+        body { font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 16px; }
+        .container { max-width: 500px; margin: 0 auto; }
+        .card { background: #1e293b; border-radius: 12px; padding: 18px; margin-bottom: 16px; box-shadow: 0 4px 6px rgba(0,0,0,0.3); }
+        .timer-box { background: linear-gradient(135deg, #2563eb, #7c3aed); text-align: center; padding: 20px; border-radius: 12px; margin-bottom: 16px; }
+        .timer-digits { font-size: 2rem; font-weight: bold; letter-spacing: 2px; margin: 8px 0; font-variant-numeric: tabular-nums; }
+        input, button { width: 100%; padding: 12px; margin-top: 8px; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: white; box-sizing: border-box; font-size: 1rem; }
+        button { background: #3b82f6; border: none; font-weight: bold; cursor: pointer; margin-top: 12px; }
+        button:hover { background: #2563eb; }
+        .btn-green { background: #10b981; }
+        .btn-red { background: #ef4444; width: auto; padding: 6px 12px; font-size: 0.8rem; }
+        .header-row { display: flex; justify-content: space-between; align-items: center; }
+        .settings-btn { width: auto; background: #334155; padding: 8px 14px; margin: 0; }
+        .queue-item { background: #0f172a; padding: 12px; border-radius: 8px; margin-top: 10px; display: flex; justify-content: space-between; align-items: center; border-left: 4px solid #3b82f6; }
+        .badge { font-size: 0.75rem; padding: 3px 8px; border-radius: 12px; background: #334155; }
+        .badge.posted { background: #059669; }
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="header-row" style="margin-bottom: 16px;">
+        <h2 style="margin:0;">YT Auto Poster</h2>
+        <button class="settings-btn" onclick="toggleSettings()">⚙️ Settings</button>
+    </div>
+
+    <!-- Live Countdown Timer -->
+    <div class="timer-box">
+        <div style="font-size: 0.9rem; opacity: 0.9;">അടുത്ത പോസ്റ്റിനുള്ള സമയം (Next Post In)</div>
+        <div class="timer-digits" id="countdown">-- : -- : --</div>
+        <div id="next-video-label" style="font-size: 0.8rem; opacity: 0.8;">ഷെഡ്യൂൾ ചെയ്ത വീഡിയോകൾ ഒന്നുമില്ല</div>
+    </div>
+
+    <!-- Settings Panel -->
+    <div id="settings-panel" class="card hidden">
+        <h3 style="margin-top:0;">API & Cloud Settings</h3>
+        <label>YouTube Connection:</label>
+        <button id="yt-connect-btn" class="btn-green" onclick="window.location.href='/auth/youtube'">🔗 Connect YouTube Account</button>
+        
+        <label style="display:block; margin-top:12px;">Gemini API Key</label>
+        <input type="text" id="geminiKey" placeholder="Enter Gemini API Key">
+        
+        <label style="display:block; margin-top:12px;">YouTube Client ID</label>
+        <input type="text" id="clientId" placeholder="Enter Client ID">
+        
+        <label style="display:block; margin-top:12px;">YouTube Client Secret</label>
+        <input type="password" id="clientSecret" placeholder="Enter Client Secret">
+        
+        <button onclick="saveSettings()">💾 Save Settings</button>
+    </div>
+
+    <!-- Add Video Form -->
+    <div class="card">
+        <h3 style="margin-top:0;">പുതിയ വീഡിയോ ഷെഡ്യൂൾ ചെയ്യുക</h3>
+        <input type="url" id="videoUrl" placeholder="YouTube വീഡിയോ ലിങ്ക് ഇവിടെ പേസ്റ്റ് ചെയ്യുക..." required>
+        <input type="text" id="customTitle" placeholder="ടൈറ്റിൽ (ഒഴിച്ചിട്ടാൽ Gemini തനിയെ ഉണ്ടാക്കും)">
+        <label style="display:block; margin-top:10px; font-size:0.85rem; color:#94a3b8;">പോസ്റ്റ് ചെയ്യേണ്ട സമയം (Date & Time):</label>
+        <input type="datetime-local" id="scheduleTime" required>
+        <button onclick="addSchedule()">⏱️ Schedule Auto-Post</button>
+    </div>
+
+    <!-- Scheduled Queue -->
+    <div class="card">
+        <h3 style="margin-top:0;">ഷെഡ്യൂൾ ലിസ്റ്റ് (Queue)</h3>
+        <div id="queue-list">Loading...</div>
+    </div>
+</div>
+
+<script>
+    let currentQueue = [];
+
+    function toggleSettings() {
+        document.getElementById('settings-panel').classList.toggle('hidden');
+    }
+
+    async function loadSettings() {
+        const res = await fetch('/api/settings');
+        const data = await res.json();
+        document.getElementById('geminiKey').value = data.geminiApiKey || '';
+        document.getElementById('clientId').value = data.clientId || '';
+        document.getElementById('clientSecret').value = data.clientSecret || '';
+        
+        const btn = document.getElementById('yt-connect-btn');
+        if (data.isConnected) {
+            btn.innerText = "✅ YouTube Connected (Click to Reconnect)";
+        }
+    }
+
+    async function saveSettings() {
+        const body = {
+            geminiApiKey: document.getElementById('geminiKey').value,
+            clientId: document.getElementById('clientId').value,
+            clientSecret: document.getElementById('clientSecret').value
+        };
+        const res = await fetch('/api/settings', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body)
+        });
+        const data = await res.json();
+        alert(data.message);
+        toggleSettings();
+    }
+
+    async function loadQueue() {
+        const res = await fetch('/api/schedule');
+        currentQueue = await res.json();
+        const listDiv = document.getElementById('queue-list');
+        if (currentQueue.length === 0) {
+            listDiv.innerHTML = "<p style='color:#94a3b8; font-size:0.9rem;'>ലിസ്റ്റ് കാലിയാണ്.</p>";
+            return;
+        }
+        listDiv.innerHTML = currentQueue.map(item => `
+            <div class="queue-item">
+                <div style="overflow:hidden; padding-right:8px;">
+                    <div style="font-weight:bold; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${item.title}</div>
+                    <div style="font-size:0.8rem; color:#94a3b8;">${new Date(item.scheduleTime).toLocaleString()}</div>
+                    <span class="badge ${item.status}">${item.status.toUpperCase()}</span>
+                </div>
+                <button class="btn-red" onclick="deleteItem('${item.id}')">Delete</button>
+            </div>
+        `).join('');
+    }
+
+    async function addSchedule() {
+        const videoUrl = document.getElementById('videoUrl').value;
+        const scheduleTime = document.getElementById('scheduleTime').value;
+        const customTitle = document.getElementById('customTitle').value;
+
+        if (!videoUrl || !scheduleTime) return alert("ലിങ്കും സമയവും നൽകുക!");
+
+        await fetch('/api/schedule', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ videoUrl, scheduleTime, customTitle })
+        });
+
+        document.getElementById('videoUrl').value = '';
+        document.getElementById('customTitle').value = '';
+        loadQueue();
+    }
+
+    async function deleteItem(id) {
+        await fetch(`/api/schedule/${id}`, { method: 'DELETE' });
+        loadQueue();
+    }
+
+    // Live Countdown Timer Logic
+    setInterval(() => {
+        const pending = currentQueue
+            .filter(i => i.status === 'pending')
+            .sort((a, b) => new Date(a.scheduleTime) - new Date(b.scheduleTime));
+
+        if (pending.length === 0) {
+            document.getElementById('countdown').innerText = "-- : -- : --";
+            document.getElementById('next-video-label').innerText = "ഷെഡ്യൂൾ ചെയ്ത വീഡിയോകൾ ഒന്നുമില്ല";
+            return;
+        }
+
+        const next = pending[0];
+        const diff = new Date(next.scheduleTime) - new Date();
+
+        if (diff <= 0) {
+            document.getElementById('countdown').innerText = "POSTING...";
+            loadQueue();
+            return;
+        }
+
+        const hrs = Math.floor(diff / (1000 * 60 * 60));
+        const mins = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+        const secs = Math.floor((diff % (1000 * 60)) / 1000);
+
+        document.getElementById('countdown').innerText = 
+            `${String(hrs).padStart(2, '0')}h : ${String(mins).padStart(2, '0')}m : ${String(secs).padStart(2, '0')}s`;
+        document.getElementById('next-video-label').innerText = `അടുത്തത്: ${next.title}`;
+    }, 1000);
+
+    loadSettings();
+    loadQueue();
+    setInterval(loadQueue, 15000);
+</script>
+</body>
+</html>
