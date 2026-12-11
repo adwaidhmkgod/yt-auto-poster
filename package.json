@@ -1,0 +1,15 @@
+{
+  "name": "youtube-auto-poster",
+  "version": "1.0.0",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "googleapis": "^131.0.0",
+    "node-cron": "^3.0.3",
+    "@google/generative-ai": "^0.2.1",
+    "cors": "^2.8.5"
+  }
+}
